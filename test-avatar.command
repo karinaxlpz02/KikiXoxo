@@ -10,11 +10,7 @@ if [[ -f "$ENV_FILE" ]]; then
   set +a
 fi
 
-if [[ -f "$PWD/assets/user-supplied/mp4.mp4" ]]; then
-  export MUSETALK_VIDEO="$PWD/assets/user-supplied/mp4.mp4"
-else
-  export MUSETALK_VIDEO="$PWD/assets/sample_avatar.mp4"
-fi
+export MUSETALK_VIDEO="$PWD/assets/sample_avatar.mp4"
 export ARTIST_PROJECT_ROOT="$(cd ../.. && pwd)"
 export MUSETALK_MODEL_DIR="$PWD/models/MuseTalk-1.5-q4"
 export MUSETALK_LANDMARKER="$PWD/models/face_landmarker.task"

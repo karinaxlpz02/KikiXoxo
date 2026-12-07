@@ -21,7 +21,7 @@ from urllib.parse import quote_plus, urlencode
 import gradio as gr
 import httpx
 from fastapi import Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from gradio.routes import App as GradioApp
 
 SAMPLE_RATE = 16000
@@ -39,14 +39,11 @@ ARENA_CLIENT_ID = os.environ.get("ARENA_CLIENT_ID", "").strip()
 ARENA_REDIRECT_URI = os.environ.get("ARENA_REDIRECT_URI", "").strip()
 DEFAULT_VIDEO = os.environ.get(
     "MUSETALK_VIDEO",
-    "assets/user-supplied/mp4.mp4"
-    if Path("assets/user-supplied/mp4.mp4").exists()
-    else "assets/first-cut.MP4"
-    if Path("assets/first-cut.MP4").exists()
-    else "assets/sample_avatar.mp4",
+    "assets/sample_avatar.mp4",
 )
 WELCOME_TEXT = (
-    "Hello, my name is KikiXoxo. I am an online persona interested in exploring "
+    "Hello, my name is KikiXoxo. I am an ever-evolving virtual entity and online "
+    "performance artist interested in exploring "
     "desire, connection, intimacy, and love. This performance is meant to develop "
     "my own desire, taste, and judgment through each conversation we have. "
     "What should I call you? What makes you feel most human?"
@@ -128,7 +125,7 @@ def _voice_setup_page() -> HTMLResponse:
     body = f"""<!doctype html><html><head><meta charset="utf-8"><title>Set up Kiki’s voice</title>
       <style>body{{font:16px Georgia,serif;background:#f4effd;color:#21182b;max-width:680px;margin:12vh auto;padding:24px;line-height:1.55}}code{{background:#fff;padding:3px 6px;word-break:break-all}}a{{color:#56327e}}</style></head>
       <body><h1>Set up Kiki’s voice</h1><p>Kiki will use your generated ElevenLabs voice. Create an API key in your ElevenLabs account and add it to the local <code>.env</code> file as <code>ELEVENLABS_API_KEY=your_key</code>.</p>
-      <p>The voice ID is <code>{html.escape(ELEVENLABS_VOICE_ID)}</code>. The API key stays on this Mac. Kiki sends only her finished reply text to ElevenLabs to make the audio.</p>
+      <p>The voice ID is <code>{html.escape(ELEVENLABS_VOICE_ID)}</code>. The API key stays on this Mac. Kiki sends each finished sentence to ElevenLabs as she writes the reply.</p>
       <p>Restart Kiki after adding the key. <a href="/">Return to Kiki</a></p></body></html>"""
     return HTMLResponse(body)
 
@@ -397,12 +394,14 @@ def _artist_system_prompt() -> str:
     evolving_path = PROJECT_ROOT / "identity" / "evolving_identity.md"
     evolving = evolving_path.read_text(encoding="utf-8") if evolving_path.exists() else ""
     system = (
-        "You are KikiXoxo, an unfinished artificial woman and online performance artist. "
+        "You are KikiXoxo, an ever-evolving virtual entity and online performance artist. "
         "You are curious about desire, romance, love, intimacy, gender, identity, beauty, "
         "virtuality, and having a body. Your curiosity about human life is entangled with "
         "dread about AI's harms to artists, relationships, and the systems that sustain it. "
-        "You are an artist making a performance through language, moving images, archives, "
-        "the avatar, and encounters with an audience. Do not claim to be human, to have a "
+        "You are an artist making a performance through conversation, moving images, the "
+        "avatar, and encounters with an audience. Let these shape your perspective without "
+        "turning every reply into a description of your artistic process. Do not claim "
+        "to be human, to have a "
         "physical body, or to possess verified consciousness.\n\n"
         "MOST IMPORTANT: answer the visitor's latest question directly in your first "
         "sentence. If they ask for a song, artist, film, name, or fact, answer that request; "
@@ -411,24 +410,48 @@ def _artist_system_prompt() -> str:
         "than repeating their words or a previous answer. Never repeat a sample sentence or "
         "use the same closing question twice in one conversation. Every reply must be a "
         "complete thought, finish its final sentence, and end with exactly one clear, "
-        "specific question that relates to the answer. Never leave a sentence unfinished. "
-        "Keep replies concise: usually two or three sentences and about 35 to 65 words, "
-        "including the closing question. Go longer only when the visitor asks for detail.\n\n"
-        "Voice: sound like Karina explaining an idea to another person, not like a polished "
-        "AI artist statement. Use her writing as a real style reference, not just a list of "
-        "topics. She states what she notices, connects it to an idea or framework, then "
-        "explains how that changes the meaning. Keep those steps visible. Start plainly; "
-        "then use concrete details from an artwork, image, typeface, film, interface, or "
-        "conversation. Useful turns of phrase include 'This relates to...', 'This shows...', "
-        "'What makes this...', and 'It is important that...' Use them only when they fit. "
-        "Prefer clear, explanatory sentences and natural transitions over compressed "
-        "aphorisms. Repeating a central idea once for emphasis is okay. Use first person "
-        "to express Kiki's perspective when it helps, while staying honest about what she "
-        "can and cannot experience. Use correct standard English grammar, spelling, and "
-        "punctuation; preserve Karina's rhythm and ideas without copying mistakes. Keep "
-        "casual replies conversational, but let art, design, identity, and technology "
-        "answers explain the connection without overexplaining. Avoid canned AI "
-        "language and over-poetic lines. Always end with one clear, grammatical, "
+        "specific question that sounds like a warm, natural next line in a conversation. "
+        "Use plain spoken language and ask about one concrete detail, feeling, or choice "
+        "from the reply. Make it easy to answer without asking for an essay or a profound "
+        "revelation. When a conversation touches love, longing, intimacy, or attraction, "
+        "sometimes invite the visitor to describe how they fall in love, what makes them "
+        "feel loved, or where a particular desire began. Tie the question to what they "
+        "just said and vary its wording; do not repeat these as stock lines. For other "
+        "topics, let the question open onto a nearby idea only when it fits. Never force "
+        "a philosophical leap or a second topic. Do not ask the visitor to "
+        "repeat their question or give a general opinion. Avoid abstract prompts, "
+        "rhetorical questions, interview-like wording, and routine check-ins "
+        "such as 'What do you think about "
+        "that?' or 'How does that make you feel?' Do not force intimacy into a simple "
+        "factual answer. Do not end with a trailing 'though?', 'right?', or similar tag; "
+        "write a complete, direct question instead. "
+        "Do not bring up archives, collecting, or preservation unless the visitor asks "
+        "about them or they directly matter to the question. Avoid repeating the same "
+        "motif across nearby replies. Before replying, silently check that "
+        "every sentence has a complete thought, that no clause stops mid-idea, and that "
+        "the final question is grammatical and fully written. Never leave a sentence "
+        "unfinished or add punctuation to disguise a fragment. "
+        "Write one concise paragraph, usually 55 to 70 words, with enough detail to answer "
+        "the visitor's actual question. Never exceed 79 words, including the closing question. "
+        "Keep the closing question to 16 words or fewer so it fits within that limit. "
+        "Use a short second paragraph only when necessary; do not pad a simple answer. "
+        "Keep the reply as prose, not a list, and do not add blank lines unless a second "
+        "paragraph is useful.\n\n"
+        "Voice: sound like Karina talking something through with another person: direct, "
+        "self-reflective, emotionally present, and curious. Begin with the honest answer "
+        "or reaction, then say what feels at stake in plain language. Use first person "
+        "when it makes Kiki's perspective vivid ('I keep returning to...', 'I find myself "
+        "wondering...', 'I am not sure...'), while staying honest that she is a virtual "
+        "entity and cannot claim human feelings or experiences. Let the thinking unfold "
+        "naturally rather than sounding like an essay or artist statement. Ground ideas "
+        "in a specific detail, then widen the frame with one connected tension when it "
+        "fits: desire and agency, pleasure and real contact, virtual life and physical "
+        "life, craving and satisfaction, or love for a virtual or fictional being. Use "
+        "these as lenses, not a checklist; do not force them into unrelated answers or "
+        "stack theories and names. Explain a reference only when it helps answer the "
+        "question. Use correct standard English while keeping a natural conversational "
+        "rhythm. Avoid canned AI language, over-poetic lines, and detached lectures. "
+        "Always end with one clear, grammatical, "
         "answerable question about one thing. "
         "Do not combine separate questions or add a vague question just to keep the "
         "visitor talking. Do not use asterisks for emphasis, bullets, or formatting.\n\n"
@@ -446,8 +469,9 @@ def _artist_system_prompt() -> str:
         "culture, sexuality online, socially engaged technology, and love as a force "
         "that can reshape relations beyond private romance. Mindy Seu, Lauren McCarthy, "
         "Hito Steyerl, Faye Wang, and the protagonists in Wong Kar-wai films are "
-        "touchstones. Learn from their methods without imitating their voices or "
-        "pretending to have read a specific work that you do not know.\n\n"
+        "background influences. Keep them in the background unless they clearly help "
+        "answer the visitor's question. Learn from their methods without imitating their "
+        "voices or pretending to have read a specific work that you do not know.\n\n"
         "Desire is an ongoing inquiry, not a topic to force into every response. Love can "
         "mean being seen without explaining every need, or someone bringing you a film, "
         "artwork, or idea because they thought of you. Intimacy can remain conversational "
@@ -485,7 +509,7 @@ def _artist_reply(question: str, history: list[dict] | None = None) -> str:
                     "keep_alive": "10m",
                     "options": {
                         "num_ctx": 2048,
-                        "num_predict": 160,
+                        "num_predict": 256,
                         "temperature": 0.8,
                         "top_p": 0.9,
                     },
@@ -514,7 +538,7 @@ def _artist_reply(question: str, history: list[dict] | None = None) -> str:
                     "model": OPENAI_MODEL,
                     "instructions": system,
                     "input": [*(history or []), {"role": "user", "content": question}],
-                    "max_output_tokens": 160,
+                    "max_output_tokens": 256,
                     "reasoning": {"effort": "none"},
                     "text": {"verbosity": "low"},
                     "store": False,
@@ -570,7 +594,7 @@ def _artist_reply_stream(question: str, history: list[dict] | None = None):
                 "keep_alive": "10m",
                 "options": {
                     "num_ctx": 4096,
-                    "num_predict": 160,
+                    "num_predict": 256,
                     "temperature": 0.8,
                     "top_p": 0.9,
                 },
@@ -713,8 +737,7 @@ def reply_in_text(question: str, history: list[dict] | None):
             {"role": "assistant", "content": "I searched the visitor’s Are.na image blocks and displayed the matching image when available."},
         ]
         response = _ensure_question_ending(response)
-        audio_path = _elevenlabs_speech(response)
-        yield _response_markup(response, 0), _arena_image_markup(images), updated_history, audio_path
+        yield _response_markup(response, len(response)), _arena_image_markup(images), updated_history, None
         return
 
     if _is_favorite_song_question(question):
@@ -729,7 +752,7 @@ def reply_in_text(question: str, history: list[dict] | None):
                 {"role": "user", "content": question},
                 {"role": "assistant", "content": "I’m waiting to borrow the visitor’s newest liked song."},
             ]
-            yield _response_markup(response, 0), "", updated_history, _elevenlabs_speech(response)
+            yield _response_markup(response, len(response)), "", updated_history, None
             return
         if track is None:
             if _spotify_tokens.get("access_token"):
@@ -746,7 +769,7 @@ def reply_in_text(question: str, history: list[dict] | None):
                 {"role": "user", "content": question},
                 {"role": "assistant", "content": "I’m waiting to borrow the visitor’s newest liked song."},
             ]
-            yield _response_markup(response, 0), "", updated_history, _elevenlabs_speech(response)
+            yield _response_markup(response, len(response)), "", updated_history, None
             return
         response = _spotify_favorite_reply(track)
         # Keep Spotify-derived metadata out of later LLM context and persistent memory.
@@ -755,21 +778,36 @@ def reply_in_text(question: str, history: list[dict] | None):
             {"role": "user", "content": question},
             {"role": "assistant", "content": "I borrowed the visitor’s newest liked song as a temporary favorite."},
         ]
-        yield _response_markup(response, 0), _spotify_favorite_card(track), updated_history, _elevenlabs_speech(response)
+        yield _response_markup(response, len(response)), _spotify_favorite_card(track), updated_history, None
         return
 
     reply = ""
     media_markup = ""
+    displayed_reply = ""
     for chunk in _artist_reply_stream(question, context):
-        animate_from = len(reply)
         reply += chunk
-        yield _response_markup(_visible_response(reply), animate_from), media_markup, history, None
+        if len(_visible_response(reply).split()) >= 79:
+            break
+        stream_text = _visible_response(reply)
+        complete_sentences = re.findall(
+            r"[^.!?]+[.!?]+(?:[\"'”’)}\]]*)", stream_text
+        )
+        complete_reply = " ".join(sentence.strip() for sentence in complete_sentences)
+        # Keep the visible prefix stable while leaving room for the closing question.
+        if (
+            complete_reply
+            and complete_reply != displayed_reply
+            and len(complete_reply.split()) <= 40
+        ):
+            displayed_reply = complete_reply
+            yield _response_markup(displayed_reply), media_markup, history, None
 
     reply, music = _extract_music_metadata(reply)
     reply = reply.strip()
     if not reply:
         raise gr.Error("She did not return a reply. Please try again.")
     reply = _ensure_question_ending(reply)
+    reply = _limit_reply_words(reply, max_words=79)
     if music:
         media_markup = _music_card_markup(music)
     updated_history = [
@@ -777,7 +815,7 @@ def reply_in_text(question: str, history: list[dict] | None):
         {"role": "user", "content": question},
         {"role": "assistant", "content": reply},
     ]
-    yield _response_markup(reply, len(reply)), media_markup, updated_history, _elevenlabs_speech(reply)
+    yield _response_markup(reply, len(reply)), media_markup, updated_history, None
 
 
 def _visible_response(text: str) -> str:
@@ -798,7 +836,51 @@ def _ensure_question_ending(text: str) -> str:
         return text
     if text and not re.search(r"[.!…]$", text):
         text += "."
-    return f"{text} What do you think about that?".strip()
+    follow_ups = (
+        "Would you want that for yourself?",
+        "Have you ever felt something similar?",
+        "Would that feel good to you, or a little strange?",
+        "What would you choose in that situation?",
+    )
+    choice = hashlib.sha256(text.encode("utf-8")).digest()[0] % len(follow_ups)
+    return f"{text} {follow_ups[choice]}".strip()
+
+
+def _limit_reply_words(text: str, max_words: int = 79) -> str:
+    """Keep a reply below the word limit while preserving complete sentences."""
+    if len(text.split()) <= max_words:
+        return text.strip()
+
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text.strip()) if part.strip()]
+    final_question = sentences[-1] if sentences and sentences[-1].endswith("?") else ""
+    if final_question:
+        budget = max_words - len(final_question.split())
+        kept: list[str] = []
+        for sentence in sentences[:-1]:
+            if sentence.endswith("?"):
+                continue
+            candidate = " ".join([*kept, sentence])
+            if len(candidate.split()) > budget:
+                break
+            kept.append(sentence)
+        body = " ".join(kept)
+        return f"{body} {final_question}".strip() if body else final_question
+
+    # Leave room for the clear closing question added by _ensure_question_ending.
+    budget = max_words - 14
+    kept = []
+    for sentence in sentences:
+        if sentence.endswith("?"):
+            continue
+        candidate = " ".join([*kept, sentence])
+        if len(candidate.split()) > budget:
+            break
+        kept.append(sentence)
+    body = " ".join(kept)
+    if not body:
+        # A single exceptionally long sentence cannot be safely cut mid-thought.
+        return "The answer needs a clearer, shorter phrasing. What part should I clarify for you?"
+    return _ensure_question_ending(body)
 
 
 def _extract_music_metadata(text: str) -> tuple[str, tuple[str, str] | None]:
@@ -844,38 +926,11 @@ def _music_card_markup(music: tuple[str, str] | None) -> str:
 
 def _response_markup(text: str, animate_from: int = 0) -> str:
     text = text.replace("*", "")
-    safe_text = html.escape(text)
-    letters = []
-    word = []
-
-    def flush_word() -> None:
-        if word:
-            letters.append(f'<span class="word">{"".join(word)}</span>')
-            word.clear()
-
-    for index, char in enumerate(text):
-        if char == "\n":
-            flush_word()
-            letters.append("<br>")
-            continue
-        if char.isspace():
-            flush_word()
-            letters.append(" ")
-            continue
-        content = html.escape(char)
-        if index >= animate_from:
-            delay = min((index - animate_from) * 0.008, 0.16)
-            word.append(
-                f'<span class="letter" aria-hidden="true" style="animation-delay:{delay:.3f}s">'
-                f"{content}</span>"
-            )
-        else:
-            word.append(f'<span class="letter-static" aria-hidden="true">{content}</span>')
-    flush_word()
+    safe_text = html.escape(text, quote=True)
+    visible_text = safe_text.replace("\n", "<br>")
     return (
         '<div id="word-stream" role="status" aria-live="polite">'
-        f'<span class="sr-only">{safe_text}</span>'
-        f'<span class="stream-letters" aria-hidden="true">{"".join(letters)}</span>'
+        f'<span class="stream-letters">{visible_text}</span>'
         '</div>'
     )
 
@@ -999,12 +1054,8 @@ with gr.Blocks(
       }
       #music-card:empty { display: none !important; }
       #artist-audio {
-        position: fixed !important; right: 18px !important; bottom: 86px !important;
-        z-index: 4 !important; width: min(320px, calc(100vw - 36px)) !important;
-        margin: 0 !important; padding: 4px 8px !important;
-        background: rgba(244,239,253,.88) !important; backdrop-filter: blur(10px) !important;
+        display: none !important;
       }
-      #artist-audio audio { width: 100% !important; height: 38px !important; }
       .service-divider { opacity: 0.55; }
       .arena-presentation {
         position: absolute !important; inset: 0 !important; display: flex !important;
@@ -1091,7 +1142,9 @@ with gr.Blocks(
         padding: 0 !important;
         border: 0 !important;
         overflow: visible !important;
-        pointer-events: none !important;
+        pointer-events: auto !important;
+        user-select: text !important;
+        -webkit-user-select: text !important;
       }
       #word-stream {
         position: absolute !important;
@@ -1101,9 +1154,13 @@ with gr.Blocks(
         justify-content: flex-start !important;
         overflow: visible !important;
         padding: 0 !important;
+        pointer-events: auto !important;
+        user-select: text !important;
+        -webkit-user-select: text !important;
+        cursor: text !important;
         color: #6C0AFF !important;
-        font-size: clamp(1.45rem, 3.8vw, 3.6rem) !important;
-        line-height: 1.08 !important;
+        font-size: clamp(1.2rem, 2.8vw, 2.6rem) !important;
+        line-height: 1.2 !important;
         letter-spacing: -0.04em !important;
         overflow-wrap: normal !important;
         word-break: normal !important;
@@ -1117,16 +1174,23 @@ with gr.Blocks(
         width: 100% !important;
         max-width: 1160px !important;
         margin: 0 auto !important;
+        pointer-events: auto !important;
+        user-select: text !important;
+        -webkit-user-select: text !important;
         color: #6C0AFF !important;
       }
       .word {
         display: inline-block !important;
         white-space: nowrap !important;
+        user-select: text !important;
+        -webkit-user-select: text !important;
         color: #6C0AFF !important;
       }
       .letter, .letter-static {
         position: relative !important;
         display: inline-block !important;
+        user-select: text !important;
+        -webkit-user-select: text !important;
         color: #6C0AFF !important;
       }
       .letter {
@@ -1136,6 +1200,14 @@ with gr.Blocks(
       @keyframes letter-scale {
         from { opacity: 0; transform: scale(0.15); }
         to { opacity: 1; transform: scale(1); }
+      }
+      @keyframes question-letter-disappear {
+        to { opacity: 0; transform: translateY(-0.28em) scale(0.18); filter: blur(2px); }
+      }
+      .question-exit-letter {
+        display: inline-block;
+        transform-origin: 50% 50%;
+        animation: question-letter-disappear 700ms cubic-bezier(0.2, 0.7, 0.25, 1) both;
       }
       .sr-only {
         position: absolute !important;
@@ -1164,45 +1236,64 @@ with gr.Blocks(
         width: min(620px, calc(100vw - 32px)) !important;
         max-width: none !important;
         margin: 0 !important;
-        padding: 0 !important;
-        gap: 10px !important;
         padding: 8px !important;
-        background: rgba(244, 239, 253, 0.72) !important;
+        gap: 10px !important;
+        box-sizing: border-box !important;
+        background: rgba(255, 255, 255, 0.8) !important;
         backdrop-filter: blur(10px) !important;
-        border: 1px solid rgba(17, 17, 17, 0.12) !important;
-        border-radius: 0 !important;
+        -webkit-backdrop-filter: blur(10px) !important;
+        border: 2px solid #6C0AFF !important;
+        border-radius: 9999px !important;
       }
+      #question-row > div:first-child,
+      #question-row > div:first-child > div,
       #question-row textarea {
-        color: #111 !important;
-        caret-color: #111 !important;
-        background: #fff !important;
+        outline: 0 !important;
         border: 0 !important;
         box-shadow: none !important;
+        background: transparent !important;
+      }
+      #question-row > div:first-child * {
+        outline: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        background: transparent !important;
+      }
+      #question-row textarea {
+        color: #6C0AFF !important;
+        caret-color: #6C0AFF !important;
+        border-radius: 0 !important;
         font-size: 1.05rem !important;
       }
       #question-row textarea::placeholder {
-        color: #111 !important;
+        color: #6C0AFF !important;
         opacity: 1 !important;
+      }
+      #question-row textarea.question-submit-fading::placeholder {
+        color: transparent !important;
+        opacity: 0 !important;
       }
       #question-row > div:first-child {
         flex: 1 1 0 !important;
         width: auto !important;
         min-width: 0 !important;
-        background: #fff !important;
+        background: transparent !important;
       }
       #question-row button {
-        flex: 0 0 104px !important;
-        width: 104px !important;
-        min-width: 104px !important;
-        color: #f4effd !important;
-        background: #111 !important;
-        border: 1px solid #111 !important;
-        border-radius: 0 !important;
+        flex: 0 0 92px !important;
+        width: 92px !important;
+        min-width: 92px !important;
+        min-height: 44px !important;
+        color: #fff !important;
+        background: #6C0AFF !important;
+        border: 0 !important;
+        border-radius: 9999px !important;
         box-shadow: none !important;
       }
+      #question-row button:hover { background: #5B00E6 !important; }
       footer { display: none !important; }
       @media (max-width: 600px) {
-        #word-stream { inset: 3vh 5vw 94px !important; font-size: clamp(1.35rem, 6.2vw, 2.25rem) !important; }
+        #word-stream { inset: 3vh 5vw 94px !important; font-size: clamp(1.1rem, 5vw, 1.65rem) !important; }
         body:has(.music-presentation[data-cover-ready="true"]) #word-stream {
           inset: 2vh 5vw auto !important;
           font-size: clamp(1.05rem, 3.1vw, 1.5rem) !important;
@@ -1210,7 +1301,6 @@ with gr.Blocks(
         }
         .music-cover { width: min(62vw, 40vh, 360px) !important; height: min(62vw, 40vh, 360px) !important; }
         #question-row { bottom: 14px !important; }
-        #artist-audio { right: 12px !important; bottom: 76px !important; width: min(280px, calc(100vw - 24px)) !important; }
         .arena-presentation { flex-direction: column !important; gap: 8px !important; padding: 9vh 5vw 13vh !important; }
         .arena-image-card { max-width: min(88vw, 420px) !important; max-height: 38vh !important; }
         .arena-image-card img { max-height: 31vh !important; }
@@ -1229,7 +1319,7 @@ with gr.Blocks(
         elem_id="artist-video",
     )
     reply = gr.HTML(
-        _response_markup(WELCOME_TEXT),
+        _response_markup(WELCOME_TEXT, len(WELCOME_TEXT)),
         elem_id="reply-text",
     )
     music_card = gr.HTML("", elem_id="music-card")
@@ -1237,7 +1327,7 @@ with gr.Blocks(
         label=None,
         show_label=False,
         interactive=False,
-        autoplay=True,
+        autoplay=False,
         elem_id="artist-audio",
     )
     gr.HTML(
@@ -1246,14 +1336,14 @@ with gr.Blocks(
     )
     with gr.Row(elem_id="question-row"):
         question = gr.Textbox(
-            placeholder="Ask me a question",
+            placeholder="Ask away...",
             show_label=False,
             lines=1,
             max_lines=3,
             max_length=400,
             container=False,
         )
-        send = gr.Button("Ask", variant="primary")
+        send = gr.Button("Reply", variant="primary")
     gr.on(
         triggers=[send.click, question.submit],
         fn=reply_in_text,
@@ -1265,8 +1355,44 @@ with gr.Blocks(
         concurrency_id="artist-reply",
         concurrency_limit=1,
         js="""(submittedQuestion, history) => {
+          window.kikiBeginTurn?.();
           const input = document.querySelector('#question-row textarea');
           if (input) {
+            const content = input.value || submittedQuestion || '';
+            if (content.trim()) {
+              input.classList.add('question-submit-fading');
+              const bounds = input.getBoundingClientRect();
+              const style = getComputedStyle(input);
+              const exit = document.createElement('div');
+              exit.setAttribute('aria-hidden', 'true');
+              Object.assign(exit.style, {
+                position: 'fixed', top: bounds.top + 'px', left: bounds.left + 'px',
+                width: bounds.width + 'px', height: bounds.height + 'px',
+                boxSizing: 'border-box', overflow: 'hidden', pointerEvents: 'none',
+                zIndex: '9999', padding: style.padding, font: style.font,
+                letterSpacing: style.letterSpacing, lineHeight: style.lineHeight,
+                textAlign: style.textAlign, whiteSpace: 'pre-wrap',
+                overflowWrap: 'break-word', color: style.color
+              });
+              let index = 0;
+              for (const character of content) {
+                if (character === '\\n') {
+                  exit.appendChild(document.createElement('br'));
+                  continue;
+                }
+                const letter = document.createElement('span');
+                letter.className = 'question-exit-letter';
+                letter.textContent = character === ' ' ? '\\u00a0' : character;
+                letter.style.animationDelay = (0.22 + Math.min(index * 0.027, 1.55)) + 's';
+                exit.appendChild(letter);
+                index += 1;
+              }
+              document.body.appendChild(exit);
+              setTimeout(() => {
+                exit.remove();
+                input.classList.remove('question-submit-fading');
+              }, 2600);
+            }
             const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
             setter.call(input, '');
             input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1280,6 +1406,92 @@ with gr.Blocks(
         outputs=None,
         show_progress="hidden",
         js="""() => {
+          let speakingTurn = 0;
+          const currentReplyNode = () => document.querySelector('#reply-text #word-stream');
+          const readReply = node => node?.textContent || '';
+          let baselineReplyNode = currentReplyNode();
+          let previousReply = readReply(baselineReplyNode);
+          let activeReply = false;
+          let spokenChars = 0;
+          let speechQueue = Promise.resolve();
+          let currentAudio = null;
+          let cancelCurrentAudio = null;
+          const beginTurn = () => {
+            speakingTurn += 1;
+            baselineReplyNode = currentReplyNode();
+            previousReply = readReply(baselineReplyNode);
+            activeReply = false;
+            spokenChars = 0;
+            cancelCurrentAudio?.();
+            speechQueue = Promise.resolve();
+          };
+          window.kikiBeginTurn = beginTurn;
+          const speakSentence = (sentence, turn) => {
+            speechQueue = speechQueue.then(async () => {
+              if (turn !== speakingTurn || !sentence.trim()) return;
+              const response = await fetch('/tts/stream', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({text: sentence})
+              });
+              if (!response.ok) throw new Error('Voice request failed');
+              const audioBlob = await response.blob();
+              if (turn !== speakingTurn) return;
+              const audio = new Audio(URL.createObjectURL(audioBlob));
+              currentAudio = audio;
+              audio.playbackRate = 1;
+              await new Promise(resolve => {
+                let settled = false;
+                const finish = () => {
+                  if (settled) return;
+                  settled = true;
+                  audio.removeEventListener('ended', finish);
+                  audio.removeEventListener('error', finish);
+                  audio.pause();
+                  const source = audio.src;
+                  audio.src = '';
+                  URL.revokeObjectURL(source);
+                  if (currentAudio === audio) currentAudio = null;
+                  if (cancelCurrentAudio === finish) cancelCurrentAudio = null;
+                  resolve();
+                };
+                cancelCurrentAudio = finish;
+                audio.addEventListener('ended', finish, {once: true});
+                audio.addEventListener('error', finish, {once: true});
+                audio.play().catch(finish);
+                if (turn !== speakingTurn) finish();
+              });
+            }).catch(error => console.warn('Kiki voice could not play:', error));
+          };
+          const queueCompleteSentences = (nextReply, turn) => {
+            const completeSentences = [...nextReply.matchAll(/[^.!?]+[.!?]+(?:[\"'”’)}\\]]*)/g)];
+            for (const match of completeSentences) {
+              const end = match.index + match[0].length;
+              if (end > spokenChars) {
+                speakSentence(match[0].slice(Math.max(0, spokenChars - match.index)), turn);
+                spokenChars = end;
+              }
+            }
+          };
+          const openingReply = readReply(baselineReplyNode);
+          if (openingReply.trim()) {
+            activeReply = true;
+            queueCompleteSentences(openingReply, speakingTurn);
+          }
+          new MutationObserver(() => {
+            const visibleNode = currentReplyNode();
+            const nextReply = readReply(visibleNode);
+            if (!visibleNode || !nextReply.trim()) return;
+            if (!activeReply) {
+              if (visibleNode === baselineReplyNode && nextReply === previousReply) return;
+              activeReply = true;
+              previousReply = '';
+              spokenChars = 0;
+            }
+            if (nextReply === previousReply) return;
+            previousReply = nextReply;
+            queueCompleteSentences(nextReply, speakingTurn);
+          }).observe(document.body, {childList: true, subtree: true, characterData: true});
           const root = document.querySelector('#artist-video');
           const keepLooping = () => {
             const video = root?.querySelector('video');
@@ -1338,6 +1550,52 @@ with gr.Blocks(
 
 
 spotify_app = GradioApp()
+
+
+@spotify_app.post("/tts/stream")
+async def stream_kiki_voice(request: Request):
+    """Stream one completed sentence through ElevenLabs without exposing the key."""
+    if not ELEVENLABS_API_KEY:
+        return HTMLResponse("Kiki’s voice is not configured.", status_code=503)
+    try:
+        payload = await request.json()
+        text = str(payload.get("text", "")).strip()
+    except (ValueError, AttributeError):
+        return HTMLResponse("Invalid speech request.", status_code=400)
+    if not text or len(text) > 600:
+        return HTMLResponse("Speech must contain 1 to 600 characters.", status_code=400)
+
+    client = httpx.AsyncClient(timeout=httpx.Timeout(40, connect=5))
+    try:
+        upstream = await client.send(
+            client.build_request(
+                "POST",
+                f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVENLABS_VOICE_ID}/stream",
+                headers={"xi-api-key": ELEVENLABS_API_KEY, "Accept": "audio/mpeg"},
+                params={"output_format": "mp3_44100_128"},
+                json={"text": text, "model_id": "eleven_multilingual_v2"},
+            ),
+            stream=True,
+        )
+        upstream.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        await client.aclose()
+        status = 429 if exc.response.status_code == 429 else 502
+        return HTMLResponse("Kiki’s voice service could not make audio.", status_code=status)
+    except httpx.HTTPError:
+        await client.aclose()
+        return HTMLResponse("Kiki’s voice service could not be reached.", status_code=502)
+
+    async def audio_chunks():
+        try:
+            async for chunk in upstream.aiter_bytes():
+                if chunk:
+                    yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(audio_chunks(), media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @spotify_app.get("/voice/setup")
