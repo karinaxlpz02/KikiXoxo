@@ -91,9 +91,7 @@ model. Remote hosting needs a Python-capable service and a remote model provider
 
 ## Avatar media
 
-This public repository uses the synthetic `assets/sample_avatar.mp4` for its demo.
-Personal portrait references and avatar footage are excluded. To use your own
-footage locally, place a 10-second clip at `assets/user-supplied/mp4.mp4`.
+The public GitHub Pages homepage uses `assets/user-supplied/mp4.mp4` as its looping video. Personal portrait reference images remain excluded from the public repository. The interactive conversation still needs a running Python backend and a remote model provider, as described above.
 
 ## Notes
 
