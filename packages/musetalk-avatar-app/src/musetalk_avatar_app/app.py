@@ -1479,7 +1479,7 @@ def spotify_disconnect():
 def main():
     port = int(os.environ.get("GRADIO_SERVER_PORT", "7860"))
     demo.queue().launch(
-        server_name="127.0.0.1",
+        server_name=os.environ.get("GRADIO_SERVER_NAME", "127.0.0.1"),
         server_port=port,
         show_error=True,
         _app=spotify_app,
