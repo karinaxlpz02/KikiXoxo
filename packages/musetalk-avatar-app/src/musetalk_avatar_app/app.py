@@ -31,6 +31,8 @@ OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5.4-mini")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma3:4b")
 OLLAMA_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "wAGNSiKGzDuRpfs6iaen").strip()
 SPOTIFY_CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
 SPOTIFY_REDIRECT_URI = os.environ.get("SPOTIFY_REDIRECT_URI", "").strip()
 ARENA_CLIENT_ID = os.environ.get("ARENA_CLIENT_ID", "").strip()
@@ -79,11 +81,56 @@ def _spotify_status_markup() -> str:
         arena = '<span>Are.na connected</span><a href="/arena/disconnect">Disconnect</a>'
     else:
         arena = '<a href="/arena/connect">Connect Are.na</a>'
+    if ELEVENLABS_API_KEY:
+        voice = '<span>Kiki’s voice ready</span>'
+    else:
+        voice = '<a href="/voice/setup">Set up Kiki’s voice</a>'
     return (
         '<div class="spotify-status">'
         f'<span>{label}</span>{action}<span class="service-divider">·</span>{arena}'
+        f'<span class="service-divider">·</span>{voice}'
         '</div>'
     )
+
+
+def _elevenlabs_speech(text: str) -> str | None:
+    """Synthesize Kiki's finished reply with the configured ElevenLabs voice."""
+    if not ELEVENLABS_API_KEY or not text.strip():
+        return None
+    try:
+        response = httpx.post(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVENLABS_VOICE_ID}",
+            headers={"xi-api-key": ELEVENLABS_API_KEY, "Accept": "audio/mpeg"},
+            params={"output_format": "mp3_44100_128"},
+            json={"text": text},
+            timeout=httpx.Timeout(35, connect=3),
+        )
+        response.raise_for_status()
+    except httpx.TimeoutException as exc:
+        raise gr.Error("ElevenLabs took too long to make Kiki’s voice. Please try again.") from exc
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (401, 403):
+            message = "ElevenLabs rejected the API key or voice ID. Check the local voice setup."
+        elif exc.response.status_code == 429:
+            message = "ElevenLabs could not make more audio right now. Check your account usage."
+        else:
+            message = "ElevenLabs could not make Kiki’s voice. Please try again."
+        raise gr.Error(message) from exc
+    except httpx.HTTPError as exc:
+        raise gr.Error("Could not reach ElevenLabs. Check your connection and try again.") from exc
+
+    audio_path = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False).name
+    Path(audio_path).write_bytes(response.content)
+    return audio_path
+
+
+def _voice_setup_page() -> HTMLResponse:
+    body = f"""<!doctype html><html><head><meta charset="utf-8"><title>Set up Kiki’s voice</title>
+      <style>body{{font:16px Georgia,serif;background:#f4effd;color:#21182b;max-width:680px;margin:12vh auto;padding:24px;line-height:1.55}}code{{background:#fff;padding:3px 6px;word-break:break-all}}a{{color:#56327e}}</style></head>
+      <body><h1>Set up Kiki’s voice</h1><p>Kiki will use your generated ElevenLabs voice. Create an API key in your ElevenLabs account and add it to the local <code>.env</code> file as <code>ELEVENLABS_API_KEY=your_key</code>.</p>
+      <p>The voice ID is <code>{html.escape(ELEVENLABS_VOICE_ID)}</code>. The API key stays on this Mac. Kiki sends only her finished reply text to ElevenLabs to make the audio.</p>
+      <p>Restart Kiki after adding the key. <a href="/">Return to Kiki</a></p></body></html>"""
+    return HTMLResponse(body)
 
 
 def _arena_callback_uri() -> str:
@@ -666,7 +713,8 @@ def reply_in_text(question: str, history: list[dict] | None):
             {"role": "assistant", "content": "I searched the visitor’s Are.na image blocks and displayed the matching image when available."},
         ]
         response = _ensure_question_ending(response)
-        yield _response_markup(response, 0), _arena_image_markup(images), updated_history, ""
+        audio_path = _elevenlabs_speech(response)
+        yield _response_markup(response, 0), _arena_image_markup(images), updated_history, "", audio_path
         return
 
     if _is_favorite_song_question(question):
@@ -681,7 +729,7 @@ def reply_in_text(question: str, history: list[dict] | None):
                 {"role": "user", "content": question},
                 {"role": "assistant", "content": "I’m waiting to borrow the visitor’s newest liked song."},
             ]
-            yield _response_markup(response, 0), "", updated_history, ""
+            yield _response_markup(response, 0), "", updated_history, "", _elevenlabs_speech(response)
             return
         if track is None:
             if _spotify_tokens.get("access_token"):
@@ -699,7 +747,7 @@ def reply_in_text(question: str, history: list[dict] | None):
                 {"role": "user", "content": question},
                 {"role": "assistant", "content": "I’m waiting to borrow the visitor’s newest liked song."},
             ]
-            yield _response_markup(response, 0), "", updated_history, ""
+            yield _response_markup(response, 0), "", updated_history, "", _elevenlabs_speech(response)
             return
         response = _spotify_favorite_reply(track)
         # Keep Spotify-derived metadata out of later LLM context and persistent memory.
@@ -708,7 +756,7 @@ def reply_in_text(question: str, history: list[dict] | None):
             {"role": "user", "content": question},
             {"role": "assistant", "content": "I borrowed the visitor’s newest liked song as a temporary favorite."},
         ]
-        yield _response_markup(response, 0), _spotify_favorite_card(track), updated_history, ""
+        yield _response_markup(response, 0), _spotify_favorite_card(track), updated_history, "", _elevenlabs_speech(response)
         return
 
     reply = ""
@@ -716,7 +764,7 @@ def reply_in_text(question: str, history: list[dict] | None):
     for chunk in _artist_reply_stream(question, context):
         animate_from = len(reply)
         reply += chunk
-        yield _response_markup(_visible_response(reply), animate_from), media_markup, history, question
+        yield _response_markup(_visible_response(reply), animate_from), media_markup, history, question, None
 
     reply, music = _extract_music_metadata(reply)
     reply = reply.strip()
@@ -730,7 +778,7 @@ def reply_in_text(question: str, history: list[dict] | None):
         {"role": "user", "content": question},
         {"role": "assistant", "content": reply},
     ]
-    yield _response_markup(reply, len(reply)), media_markup, updated_history, ""
+    yield _response_markup(reply, len(reply)), media_markup, updated_history, "", _elevenlabs_speech(reply)
 
 
 def _visible_response(text: str) -> str:
@@ -967,6 +1015,13 @@ with gr.Blocks(
       }
       .spotify-status { display: flex; align-items: center; gap: 10px; }
       .spotify-status a { color: #30233b !important; text-decoration: underline !important; }
+      #artist-audio {
+        position: fixed !important; right: 18px !important; bottom: 86px !important;
+        z-index: 4 !important; width: min(320px, calc(100vw - 36px)) !important;
+        margin: 0 !important; padding: 4px 8px !important;
+        background: rgba(244,239,253,.88) !important; backdrop-filter: blur(10px) !important;
+      }
+      #artist-audio audio { width: 100% !important; height: 38px !important; }
       .service-divider { opacity: 0.55; }
       .arena-presentation {
         position: absolute !important; inset: 0 !important; display: flex !important;
@@ -1173,6 +1228,7 @@ with gr.Blocks(
         .music-cover { width: min(62vw, 40vh, 360px) !important; height: min(62vw, 40vh, 360px) !important; }
         #question-row { bottom: 14px !important; }
         #spotify-status { top: 12px !important; right: 14px !important; font-size: 0.75rem !important; }
+        #artist-audio { right: 12px !important; bottom: 76px !important; width: min(280px, calc(100vw - 24px)) !important; }
         .arena-presentation { flex-direction: column !important; gap: 8px !important; padding: 9vh 5vw 13vh !important; }
         .arena-image-card { max-width: min(88vw, 420px) !important; max-height: 38vh !important; }
         .arena-image-card img { max-height: 31vh !important; }
@@ -1196,6 +1252,13 @@ with gr.Blocks(
         elem_id="reply-text",
     )
     music_card = gr.HTML("", elem_id="music-card")
+    voice_audio = gr.Audio(
+        label=None,
+        show_label=False,
+        interactive=False,
+        autoplay=True,
+        elem_id="artist-audio",
+    )
     gr.HTML(
         '<div aria-hidden="true"></div>',
         elem_id="video-wash",
@@ -1214,7 +1277,7 @@ with gr.Blocks(
         triggers=[send.click, question.submit],
         fn=reply_in_text,
         inputs=[question, conversation_history],
-        outputs=[reply, music_card, conversation_history, question],
+        outputs=[reply, music_card, conversation_history, question, voice_audio],
         show_progress="hidden",
         stream_every=0.05,
         trigger_mode="once",
@@ -1291,6 +1354,11 @@ with gr.Blocks(
 
 
 spotify_app = GradioApp()
+
+
+@spotify_app.get("/voice/setup")
+def voice_setup():
+    return _voice_setup_page()
 
 
 @spotify_app.get("/arena/connect")
