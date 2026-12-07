@@ -31,7 +31,7 @@ FFMPEG_PATH="$("$PWD/.venv/bin/python" -c 'import imageio_ffmpeg; print(imageio_
 export FFMPEG_BINARY="$FFMPEG_PATH"
 export PATH="$(dirname "$FFMPEG_PATH"):$PWD/.tools/bin:$PATH"
 
-echo "Starting the local avatar test. Text uses the OpenAI API when OPENAI_API_KEY is configured; lip-sync runs locally."
+echo "Starting KikiXoxo. Text uses the OpenAI API when configured; the generated ElevenLabs voice needs ELEVENLABS_API_KEY. Lip-sync runs locally."
 PORT=7860
 while "$PWD/.venv/bin/python" -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(('127.0.0.1',$PORT)) == 0 else 1)"; do
   (( PORT += 1 ))

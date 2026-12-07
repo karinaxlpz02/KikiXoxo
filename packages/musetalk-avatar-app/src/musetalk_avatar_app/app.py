@@ -699,7 +699,7 @@ def reply_in_text(question: str, history: list[dict] | None):
 
     if _arena_show_request(question, context):
         if not _arena_tokens.get("access_token"):
-            response = "I can show you images from your Are.na boards once you connect Are.na above. Would you like to connect it now?"
+            response = "I can’t access your Are.na images in this conversation. Which photograph would you like to talk about?"
             images = []
         else:
             images = _arena_images(_arena_search_terms(question, context))
@@ -739,8 +739,7 @@ def reply_in_text(question: str, history: list[dict] | None):
                 )
             else:
                 response = (
-                    "I haven’t met your Spotify library yet, so I can’t borrow your newest like. "
-                    "Connect it above, or tell me the song yourself?"
+                    "I can’t access Spotify in this conversation. Which song would you like to talk about?"
                 )
             updated_history = [
                 *context,
@@ -999,22 +998,6 @@ with gr.Blocks(
         pointer-events: none !important;
       }
       #music-card:empty { display: none !important; }
-      #spotify-status {
-        position: fixed !important;
-        top: 18px !important;
-        right: 22px !important;
-        z-index: 4 !important;
-        width: auto !important;
-        max-width: none !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        background: transparent !important;
-        color: #30233b !important;
-        font-size: 0.82rem !important;
-        letter-spacing: 0.01em !important;
-      }
-      .spotify-status { display: flex; align-items: center; gap: 10px; }
-      .spotify-status a { color: #30233b !important; text-decoration: underline !important; }
       #artist-audio {
         position: fixed !important; right: 18px !important; bottom: 86px !important;
         z-index: 4 !important; width: min(320px, calc(100vw - 36px)) !important;
@@ -1227,7 +1210,6 @@ with gr.Blocks(
         }
         .music-cover { width: min(62vw, 40vh, 360px) !important; height: min(62vw, 40vh, 360px) !important; }
         #question-row { bottom: 14px !important; }
-        #spotify-status { top: 12px !important; right: 14px !important; font-size: 0.75rem !important; }
         #artist-audio { right: 12px !important; bottom: 76px !important; width: min(280px, calc(100vw - 24px)) !important; }
         .arena-presentation { flex-direction: column !important; gap: 8px !important; padding: 9vh 5vw 13vh !important; }
         .arena-image-card { max-width: min(88vw, 420px) !important; max-height: 38vh !important; }
@@ -1237,7 +1219,6 @@ with gr.Blocks(
     </style>
     """)
     conversation_history = gr.State([])
-    spotify_status = gr.HTML(_spotify_status_markup(), elem_id="spotify-status")
     video = gr.Video(
         value=DEFAULT_VIDEO,
         label=None,
@@ -1344,12 +1325,6 @@ with gr.Blocks(
           }
           return [];
         }""",
-    )
-    demo.load(
-        fn=_spotify_status_markup,
-        inputs=None,
-        outputs=[spotify_status],
-        show_progress="hidden",
     )
 
 

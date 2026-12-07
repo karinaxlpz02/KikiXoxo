@@ -77,11 +77,9 @@ Set `MUSETALK_MODEL_DIR` to point elsewhere for the weights.
 
 ## Minimal artist page
 
-The page loops Kiki’s demo avatar video while showing concise text replies. Replies use local Ollama (`gemma3:4b`) by default. OpenAI is optional: set `ARTIST_TEXT_PROVIDER=openai` and `OPENAI_API_KEY` in the root `.env` file. Kiki can speak with the generated ElevenLabs voice `wAGNSiKGzDuRpfs6iaen`; add your `ELEVENLABS_API_KEY` to the local `.env` file to enable it. Keep the key out of GitHub. ElevenLabs account usage applies.
+The page is a conversation with KikiXoxo over her looping avatar video. It has no Are.na or Spotify connection controls. Replies use local Ollama (`gemma3:4b`) by default. OpenAI is optional: set `ARTIST_TEXT_PROVIDER=openai` and `OPENAI_API_KEY` in the root `.env` file. Kiki can speak with the generated ElevenLabs voice `wAGNSiKGzDuRpfs6iaen`; add your `ELEVENLABS_API_KEY` to the local `.env` file to enable it. Keep the key out of GitHub. ElevenLabs account usage applies.
 
 Make sure Ollama is open and `gemma3:4b` is installed, then run `./test-avatar.command` from Finder or Terminal. It opens `http://127.0.0.1:7860` automatically. Keep Terminal open while using the page. To use OpenAI instead, configure the optional provider and API key in the root `.env` file.
-
-To let Kiki show images from your Are.na boards, register an OAuth app at `https://www.are.na/developers/oauth/applications`, set its redirect URI to the callback shown by Kiki at `/arena/connect`, and add `ARENA_CLIENT_ID=…` to the root `.env`. Restart Kiki and choose **Connect Are.na**. The connection requests read-only access using PKCE; image search is limited to your own Are.na content and requires Are.na Premium. Kiki searches only when asked to show an image and displays up to four matching image blocks with links back to Are.na. The token stays in memory and clears on disconnect or app shutdown.
 
 Run the command on the Mac desktop so MLX can access Apple Silicon's Metal device. A headless Codex execution session may report that no Metal device is available even when the Mac itself has Apple Silicon.
 
