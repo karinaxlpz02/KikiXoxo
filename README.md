@@ -5,6 +5,8 @@ intimacy, identity, and love. This repository contains her interactive Gradio ap
 and video-driven avatar, built on Apple Silicon with
 [MuseTalk 1.5](https://github.com/TMElyralab/MuseTalk).
 
+Visit the public [KikiXoxo website](https://karinaxlpz02.github.io/KikiXoxo/).
+
 A **driving video** (default) supplies natural head
 motion; its frames are cycled to match your audio while the mouth is re-synced.
 Drive it with typed text (macOS `say`), an uploaded/recorded clip, or the video's
