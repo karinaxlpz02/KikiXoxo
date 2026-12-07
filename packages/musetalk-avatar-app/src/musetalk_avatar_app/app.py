@@ -714,7 +714,7 @@ def reply_in_text(question: str, history: list[dict] | None):
         ]
         response = _ensure_question_ending(response)
         audio_path = _elevenlabs_speech(response)
-        yield _response_markup(response, 0), _arena_image_markup(images), updated_history, "", audio_path
+        yield _response_markup(response, 0), _arena_image_markup(images), updated_history, audio_path
         return
 
     if _is_favorite_song_question(question):
@@ -729,7 +729,7 @@ def reply_in_text(question: str, history: list[dict] | None):
                 {"role": "user", "content": question},
                 {"role": "assistant", "content": "I’m waiting to borrow the visitor’s newest liked song."},
             ]
-            yield _response_markup(response, 0), "", updated_history, "", _elevenlabs_speech(response)
+            yield _response_markup(response, 0), "", updated_history, _elevenlabs_speech(response)
             return
         if track is None:
             if _spotify_tokens.get("access_token"):
@@ -746,7 +746,7 @@ def reply_in_text(question: str, history: list[dict] | None):
                 {"role": "user", "content": question},
                 {"role": "assistant", "content": "I’m waiting to borrow the visitor’s newest liked song."},
             ]
-            yield _response_markup(response, 0), "", updated_history, "", _elevenlabs_speech(response)
+            yield _response_markup(response, 0), "", updated_history, _elevenlabs_speech(response)
             return
         response = _spotify_favorite_reply(track)
         # Keep Spotify-derived metadata out of later LLM context and persistent memory.
@@ -755,7 +755,7 @@ def reply_in_text(question: str, history: list[dict] | None):
             {"role": "user", "content": question},
             {"role": "assistant", "content": "I borrowed the visitor’s newest liked song as a temporary favorite."},
         ]
-        yield _response_markup(response, 0), _spotify_favorite_card(track), updated_history, "", _elevenlabs_speech(response)
+        yield _response_markup(response, 0), _spotify_favorite_card(track), updated_history, _elevenlabs_speech(response)
         return
 
     reply = ""
@@ -763,7 +763,7 @@ def reply_in_text(question: str, history: list[dict] | None):
     for chunk in _artist_reply_stream(question, context):
         animate_from = len(reply)
         reply += chunk
-        yield _response_markup(_visible_response(reply), animate_from), media_markup, history, question, None
+        yield _response_markup(_visible_response(reply), animate_from), media_markup, history, None
 
     reply, music = _extract_music_metadata(reply)
     reply = reply.strip()
@@ -777,7 +777,7 @@ def reply_in_text(question: str, history: list[dict] | None):
         {"role": "user", "content": question},
         {"role": "assistant", "content": reply},
     ]
-    yield _response_markup(reply, len(reply)), media_markup, updated_history, "", _elevenlabs_speech(reply)
+    yield _response_markup(reply, len(reply)), media_markup, updated_history, _elevenlabs_speech(reply)
 
 
 def _visible_response(text: str) -> str:
@@ -1064,7 +1064,7 @@ with gr.Blocks(
       .music-caption .music-album { opacity: 0.74 !important; font-size: 0.9rem !important; }
       .music-caption a {
         margin-top: 5px !important;
-        color: #6B3FA0 !important;
+        color: #6C0AFF !important;
         pointer-events: auto !important;
         text-decoration: underline !important;
       }
@@ -1101,7 +1101,7 @@ with gr.Blocks(
         justify-content: flex-start !important;
         overflow: visible !important;
         padding: 0 !important;
-        color: #6B3FA0 !important;
+        color: #6C0AFF !important;
         font-size: clamp(1.45rem, 3.8vw, 3.6rem) !important;
         line-height: 1.08 !important;
         letter-spacing: -0.04em !important;
@@ -1117,17 +1117,17 @@ with gr.Blocks(
         width: 100% !important;
         max-width: 1160px !important;
         margin: 0 auto !important;
-        color: #6B3FA0 !important;
+        color: #6C0AFF !important;
       }
       .word {
         display: inline-block !important;
         white-space: nowrap !important;
-        color: #6B3FA0 !important;
+        color: #6C0AFF !important;
       }
       .letter, .letter-static {
         position: relative !important;
         display: inline-block !important;
-        color: #6B3FA0 !important;
+        color: #6C0AFF !important;
       }
       .letter {
         animation: letter-scale 280ms cubic-bezier(0.2, 0.7, 0.25, 1) both;
@@ -1258,12 +1258,21 @@ with gr.Blocks(
         triggers=[send.click, question.submit],
         fn=reply_in_text,
         inputs=[question, conversation_history],
-        outputs=[reply, music_card, conversation_history, question, voice_audio],
+        outputs=[reply, music_card, conversation_history, voice_audio],
         show_progress="hidden",
         stream_every=0.05,
         trigger_mode="once",
         concurrency_id="artist-reply",
         concurrency_limit=1,
+        js="""(submittedQuestion, history) => {
+          const input = document.querySelector('#question-row textarea');
+          if (input) {
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+            setter.call(input, '');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          return [submittedQuestion, history];
+        }""",
     )
     demo.load(
         fn=None,
